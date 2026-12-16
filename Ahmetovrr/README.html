@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Инструкция — Спортивные новости (вариант 2)</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <a class="skip" href="#main">К содержимому</a>
+
+    <?php include "includes/header.php"; ?>
+
+    <main class="guide" id="main">
+        <h1>Спортивные новости — вариант 2</h1>
+
+        <p>
+            Учебный проект «Пульс колледжа», <strong>Вариант 2 — Спортивные новости</strong>.
+            Предметная область: новости колледжа о футболе, волейболе и шахматах.
+            Поле варианта: <code>sport</code> (Вид спорта). Допустимые значения:
+            <code>Футбол</code>, <code>Волейбол</code>, <code>Шахматы</code>.
+            Записей на странице: <strong>4</strong>.
+            Особенность варианта: сводка числа новостей по каждому виду спорта,
+            включая виды без новостей.
+        </p>
+
+        <h2>Запуск</h2>
+        <ol>
+            <li>Скопируйте папку <code>variant-02</code> в каталог локального сервера (например, <code>htdocs</code>).</li>
+            <li>Создайте БД <code>variant_02</code> и импортируйте <code>variant_02.sql</code> через phpMyAdmin.
+                В дампе уже есть таблицы <code>users</code>, <code>news</code>, <code>contacts</code>,
+                12 записей и 2 контакта.</li>
+            <li>Проверьте <code>config.php</code>: <code>$dbname = "variant_02"</code>,
+                логин/пароль MySQL (<code>root</code> / <code>root</code> по умолчанию).</li>
+            <li>Откройте <code>http://localhost/variant-02/index.php</code>.</li>
+        </ol>
+
+        <h2>Страницы</h2>
+        <ul>
+            <li><a href="index.php">index.php</a> — главная, 3 последние записи</li>
+            <li><a href="catalog.php">catalog.php</a> — каталог: поиск, фильтр, сортировка, пагинация по 4</li>
+            <li><a href="detail.php">detail.php</a> — одна запись по id (400/404)</li>
+            <li><a href="contacts.php">contacts.php</a> — контакты из БД</li>
+            <li><a href="admin.php">admin.php</a> — CRUD, только admin, CSRF</li>
+            <li><a href="register.php">register.php</a> — регистрация</li>
+            <li><a href="login.php">login.php</a> — вход</li>
+            <li><a href="profile.php">profile.php</a> — профиль</li>
+            <li><a href="saved.php">saved.php</a> — избранное в <code>$_SESSION</code></li>
+            <li><a href="api-app.php">api-app.php</a> — fetch-приложение</li>
+            <li><a href="api-news.php">api-news.php</a> — JSON API</li>
+        </ul>
+
+        <h2>Поле <code>sport</code></h2>
+        <ul>
+            <li>В формах, карточках, SQL, JSON и сессии используется <code>sport</code>.</li>
+            <li>Валидация: <code>in_array($sport, ["Футбол", "Волейбол", "Шахматы"], true)</code>.</li>
+            <li>Тип в БД: <code>ENUM('Футбол', 'Волейбол', 'Шахматы') NOT NULL</code>.</li>
+            <li>Альтернатива, которую не выбрали: <code>VARCHAR(20)</code> + проверка в PHP
+                (гибче, но без гарантии на уровне БД).</li>
+        </ul>
+
+        <h2>Сортировка (п. 15)</h2>
+        <p>GET-параметр <code>sort</code>, серверный белый список:</p>
+        <table>
+            <thead>
+                <tr><th><code>sort</code></th><th>ORDER BY</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><code>new</code> (по умолчанию)</td><td><code>created_at DESC, id DESC</code></td></tr>
+                <tr><td><code>old</code></td><td><code>created_at ASC, id ASC</code></td></tr>
+                <tr><td><code>title</code></td><td><code>title ASC, id ASC</code></td></tr>
+            </tbody>
+        </table>
+        <ul>
+            <li><code>sort=unknown</code> → <strong>400</strong>.</li>
+            <li>Непроверенный <code>sort</code> в SQL не подставляется — только значение из белого списка.</li>
+            <li><code>id</code> в сортировке — вторичный ключ для стабильного порядка при одинаковых датах/заголовках.</li>
+        </ul>
+
+        <h2>Поиск и фильтр (п. 14)</h2>
+        <ul>
+            <li><code>q</code> — поиск по <code>title</code> через <code>LIKE</code>, длина ≤ 100, иначе <strong>400</strong>.</li>
+            <li><code>sport</code> — точное совпадение с одним из трёх значений, пустое = все.</li>
+            <li>Условия пересекаются (AND). Контрольное значение: <code>sport=Шахматы</code>.</li>
+            <li>Массивы в <code>q</code>/<code>sport</code>/<code>sort</code>/<code>page</code> → <strong>400</strong>.</li>
+        </ul>
+
+        <h2>Пагинация (п. 16)</h2>
+        <ul>
+            <li><code>$perPage = 4</code>, всего 12 записей → 3 страницы.</li>
+            <li><code>COUNT(*)</code> использует те же фильтры, что и выборка.</li>
+            <li><code>LIMIT</code>/<code>OFFSET</code> передаются через <code>PDO::PARAM_INT</code>.</li>
+            <li><code>page=0</code>, <code>page[]=1</code> → <strong>400</strong>; завышенный <code>page</code> → последняя страница.</li>
+            <li>Ссылки сохраняют <code>q</code>, <code>sport</code>, <code>sort</code>; новый поиск сбрасывает <code>page</code> на 1.</li>
+        </ul>
+
+        <h2>Права и API (п. 13, 20)</h2>
+        <ul>
+            <li><code>admin.php</code> и POST <code>api-news.php</code> доступны только <code>admin</code>
+                (роль читается из БД при каждом запросе).</li>
+            <li>CSRF обязателен при каждом изменении; неверный токен → <strong>403</strong>.</li>
+            <li>Гость → <strong>401</strong>, <code>user</code> → <strong>403</strong>.</li>
+            <li>GET <code>api-news.php</code> — публичный.</li>
+            <li>После смены роли <code>admin → user</code> доступ отзывается сразу.</li>
+        </ul>
+
+        <h2>Проверки (чек-лист)</h2>
+        <ul>
+            <li>Главная: 3 последние записи, поле <code>sport</code> отображается.</li>
+            <li>Каталог: 12 карточек → 3 страницы по 4.</li>
+            <li>Сводка: Футбол/Волейбол/Шахматы с количествами (включая 0).</li>
+            <li><code>catalog.php?sport=Шахматы</code> — только шахматы.</li>
+            <li><code>catalog.php?sort=unknown</code> → 400.</li>
+            <li><code>detail.php?id=abc</code> → 400, <code>id=999</code> → 404.</li>
+            <li><code>detail.php?id=9</code> — строка <code>&lt;strong&gt;это не HTML-разметка&lt;/strong&gt;</code>
+                выводится текстом.</li>
+            <li><code>admin.php</code> гостем → редирект на <code>login.php</code>; <code>user</code> → 403.</li>
+            <li>POST без CSRF → 403.</li>
+            <li><code>api-news.php</code> гостем POST → 401; <code>user</code> → 403; неверный <code>sport</code> → 422.</li>
+            <li><code>api-app.php</code> — загрузка/добавление/удаление без перезагрузки, Network показывает JSON.</li>
+            <li>F5 после добавления не создаёт дубликат (POST → 303 → GET).</li>
+            <li>Избранное: F5 сохраняет список, другой браузер — отдельный список.</li>
+            <li>Регистрация: дубликат email отклоняется, роль <code>user</code> назначается на сервере.</li>
+        </ul>
+
+        <h2>Самостоятельная особенность варианта</h2>
+        <p><strong>Сводка по видам спорта</strong> реализована в <code>catalog.php</code>:</p>
+        <ol>
+            <li>Фиксированный список <code>$allowedSports = ["Футбол", "Волейбол", "Шахматы"]</code>.</li>
+            <li>SQL: <code>SELECT sport, COUNT(*) AS cnt FROM news WHERE ... GROUP BY sport</code>
+                с теми же фильтрами, что и выборка.</li>
+            <li>Результат раскладывается в массив <code>array_fill_keys($allowedSports, 0)</code> —
+                виды без новостей остаются с <code>0</code>.</li>
+            <li>Выводится списком: <code>Футбол: N</code>, <code>Волейбол: N</code>, <code>Шахматы: N</code>.</li>
+        </ol>
+
+        <p><strong>Изменение для защиты (п. 20):</strong> добавить новый вид спорта без записей —
+            например, «Баскетбол»:</p>
+        <ul>
+            <li>в <code>$allowedSports</code> в <code>catalog.php</code>, <code>admin.php</code>, <code>api-news.php</code>;</li>
+            <li>в <code>ENUM</code> таблицы <code>news</code>;</li>
+            <li>в <code>select</code> форм <code>admin.php</code>, <code>api-app.php</code>;</li>
+            <li>в массив <code>news-data.php</code> (не обязательно, если данные из БД);</li>
+            <li>сводка автоматически покажет <code>Баскетбол: 0</code>.</li>
+        </ul>
+
+        <h2>Сдача</h2>
+        <ul>
+            <li>Исходники проекта.</li>
+            <li><code>variant_02.sql</code> (структура + 12 записей + 2 контакта + users).</li>
+            <li>README запуска.</li>
+            <li>Отчёт проверок (чек-лист выше).</li>
+            <li>План и журнал самостоятельной работы.</li>
+            <li>Контрольные точки: после шагов 4, 10, 16, 20 — показать решения самостоятельно.</li>
+        </ul>
+
+        <p class="notice">
+            Учебный проект. Все имена и записи вымышлены.
+            <a href="../assignments.php">Задания</a> ·
+            <a href="../variants/variant-02.php">Вариант 2</a>
+        </p>
+    </main>
+
+    <?php include "includes/footer.php"; ?>
+
+</body>
+</html>
